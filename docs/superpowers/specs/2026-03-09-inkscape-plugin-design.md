@@ -24,8 +24,7 @@ claude-inkscape/
 │   └── svg-workflow/
 │       └── SKILL.md       # Auto-activates on SVG-related work
 ├── scripts/
-│   ├── preview.py         # Export PNG + display via Playwright
-│   ├── create_svg.py      # SVG generation utilities
+│   ├── preview.py         # Export SVG to PNG via Inkscape CLI
 │   └── svg_utils.py       # Shared helpers (file validation, path resolution)
 ├── pyproject.toml          # uv-managed Python dependencies (svgwrite, lxml)
 ├── CLAUDE.md               # Project-specific instructions
@@ -44,7 +43,7 @@ claude-inkscape/
   "author": {
     "name": "kwhatcher"
   },
-  "license": "MIT",
+  "license": "LGPL-2.1",
   "keywords": ["inkscape", "svg", "graphics", "conversion", "design"]
 }
 ```
