@@ -1,0 +1,25 @@
+[project]
+name = "claude-inkscape"
+version = "0.1.0"
+description = "Claude Code plugin for Inkscape interaction"
+requires-python = ">=3.10"
+dependencies = [
+    "svgwrite>=1.4",
+    "lxml>=5.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.4",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
