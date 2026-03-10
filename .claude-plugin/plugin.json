@@ -1,0 +1,10 @@
+{
+  "name": "inkscape",
+  "version": "0.1.0",
+  "description": "Interact with Inkscape for SVG creation, conversion, editing, and batch processing",
+  "author": {
+    "name": "kwhatcher"
+  },
+  "license": "LGPL-2.1",
+  "keywords": ["inkscape", "svg", "graphics", "conversion", "design"]
+}
