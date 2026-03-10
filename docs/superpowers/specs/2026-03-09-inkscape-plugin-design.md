@@ -28,6 +28,8 @@ claude-inkscape/
 │   ├── create_svg.py      # SVG generation utilities
 │   └── svg_utils.py       # Shared helpers (file validation, path resolution)
 ├── pyproject.toml          # uv-managed Python dependencies (svgwrite, lxml)
+├── CLAUDE.md               # Project-specific instructions
+├── .gitignore
 ├── LICENSE
 └── README.md
 ```
@@ -38,23 +40,38 @@ claude-inkscape/
 {
   "name": "inkscape",
   "version": "0.1.0",
-  "description": "Interact with Inkscape for SVG creation, conversion, editing, and batch processing"
+  "description": "Interact with Inkscape for SVG creation, conversion, editing, and batch processing",
+  "author": {
+    "name": "kwhatcher"
+  },
+  "license": "MIT",
+  "keywords": ["inkscape", "svg", "graphics", "conversion", "design"]
 }
 ```
 
-## Python Dependencies
+## Python Environment & Script Execution
 
-Managed via `uv`:
+Managed via `uv` with `pyproject.toml` at the plugin root.
+
+**Dependencies**:
 - `svgwrite` — primary SVG creation library
 - `lxml` — parsing and editing existing SVGs
+
+**Execution model**: All Python scripts must run in the plugin's own uv environment, not the user's project. Commands and agents use `$CLAUDE_PLUGIN_ROOT` to reference the plugin directory:
+
+```bash
+uv run --project $CLAUDE_PLUGIN_ROOT $CLAUDE_PLUGIN_ROOT/scripts/preview.py <args>
+```
+
+**Generated scripts** (from `/inkscape:create`): Claude writes a self-contained Python script to a temp file in the user's CWD. The script is executed via `uv run --project $CLAUDE_PLUGIN_ROOT <script>`, which gives it access to `svgwrite` and `lxml` from the plugin's environment. The generated script does NOT import from the plugin's `scripts/` utilities — it is fully standalone.
 
 ## Commands
 
 ### /inkscape:create
 
-Takes a natural language description. Claude generates a Python script using `svgwrite`, runs it with `uv run`, then auto-previews.
+Takes a natural language description. Claude generates a self-contained Python script using `svgwrite`, runs it with `uv run --project $CLAUDE_PLUGIN_ROOT`, then auto-previews.
 
-**Flow**: Description -> Python script -> `uv run` script -> SVG file -> Inkscape CLI exports PNG -> Playwright displays preview
+**Flow**: Description -> Python script (temp file) -> `uv run --project $CLAUDE_PLUGIN_ROOT` script -> SVG file in CWD -> Preview
 
 ### /inkscape:convert
 
@@ -87,44 +104,81 @@ Query SVG metadata — dimensions, object IDs, bounding boxes, layers. Uses Inks
 Handles complex, multi-step SVG creation tasks (e.g., "create a set of matching icons" or "build a flowchart from this data").
 
 **Capabilities**:
-- Generates Python scripts using `svgwrite`
+- Generates self-contained Python scripts using `svgwrite`
 - Iterates on designs based on preview feedback
 - Knows SVG best practices (viewBox, proper scaling, accessible markup)
 - Can create multiple related files in one session
 
-**Dispatch criteria**: Claude uses this agent for complex creation tasks. Simple single-file creation stays in the `/inkscape:create` command flow.
+**Dispatch criteria**: The agent is dispatched when:
+- The task requires creating 3+ related SVG files
+- The task involves iterative design refinement
+- The creation requires complex logic (data-driven diagrams, algorithmic art)
+
+Simple single-file creation stays in the `/inkscape:create` command flow.
 
 ## SVG Workflow Skill
 
 **Auto-activates when**: Claude detects SVG files, mentions of Inkscape, or design/graphics work.
 
+**SKILL.md frontmatter**:
+```yaml
+---
+name: svg-workflow
+description: Use when working with SVG files, Inkscape, or graphic design tasks. Provides Inkscape CLI reference, SVG generation patterns, and auto-preview workflow.
+version: 0.1.0
+---
+```
+
 **Provides**:
 - Inkscape CLI reference (common flags, actions, export options)
 - SVG generation patterns and best practices
 - Reminder to auto-preview after any SVG creation or modification
-- Knowledge of the plugin's Python utilities
+- Knowledge of the plugin's Python utilities and how to invoke them
 
 ## Preview System
 
 `scripts/preview.py` — shared by all commands:
 
 1. Takes an SVG file path as input
-2. Exports to PNG via `inkscape --export-type=png --export-dpi=150`
-3. Saves PNG to `screenshots/` directory (gitignored)
-4. Displays via Playwright MCP snapshot/screenshot
+2. Validates the file exists and is valid SVG
+3. Exports to PNG via `inkscape --export-type=png --export-dpi=150 --export-filename=<out> <in>`
+4. Saves PNG to `screenshots/` directory in the user's project root (gitignored)
+5. Displays via Playwright MCP screenshot
+6. Falls back to reporting the PNG file path if Playwright is unavailable
 
-Runs after every create, convert (when output is visual), and edit operation.
+**Error handling**:
+- If `inkscape` is not in PATH: report error with installation instructions
+- If SVG is malformed: report Inkscape's error output
+- If Playwright MCP is unavailable: gracefully degrade to printing the PNG path
+- If `screenshots/` doesn't exist: create it automatically
+
+**Invocation**: `uv run --project $CLAUDE_PLUGIN_ROOT $CLAUDE_PLUGIN_ROOT/scripts/preview.py <svg-path>`
+
+## Installation
+
+**For local development**:
+```bash
+ln -s /home/kwhatcher/projects/claude-inkscape ~/.claude/plugins/claude-inkscape
+```
+
+**First-time setup** (install Python dependencies):
+```bash
+cd /home/kwhatcher/projects/claude-inkscape
+uv sync
+```
 
 ## Environment
 
-- Inkscape 1.1.2 installed at system level
+- Inkscape 1.1.2 (targets 1.1+ CLI interface with `--export-type`, `--actions`)
 - Python managed via `uv` (never system Python)
-- Plugin symlinked: `ln -s /home/kwhatcher/projects/claude-inkscape ~/.claude/plugins/claude-inkscape`
+- All scripts reference plugin root via `$CLAUDE_PLUGIN_ROOT`
 
 ## Key Design Decisions
 
 - **svgwrite for creation**: Lightweight, clean API, produces standard SVG — best fit for programmatic generation
 - **lxml for editing**: Powerful XML manipulation for modifying existing SVGs
 - **Inkscape CLI for conversion/queries**: Leverages Inkscape's native format support and rendering engine
-- **Auto-preview always on**: Every creation/modification triggers PNG export and Playwright display
+- **Auto-preview always on**: Every creation/modification triggers PNG export and Playwright display, with graceful fallback
 - **Command-centric approach**: Explicit, discoverable commands with a skill for ambient awareness
+- **Plugin-scoped uv environment**: Scripts run via `uv run --project $CLAUDE_PLUGIN_ROOT` to isolate dependencies from user projects
+- **Self-contained generated scripts**: Created scripts don't import plugin internals, making them portable and debuggable
